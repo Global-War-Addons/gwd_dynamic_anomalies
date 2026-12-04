@@ -1,0 +1,545 @@
+-- gwd_dynamic_anomalies_main - entry point of the gwd_dynamic_anomalies addon: anomalies that move after a surge.
+--
+-- When a surge ends (surge_on_end, kind "surge", not skipped) - or every N game hours if the option "only after a
+-- surge" is off - on a level of the white list (open levels, see gwd_dynamic_anomalies_types.ltx) the addon:
+--   1. removes a part (option, %) of its own anomalies of this level (the rest live on until their time is out),
+--   2. queues N new anomalies and puts them one per check (no hitch).
+-- A new anomaly stands on a ring around a smart that has no people (not a base, no stalkers assigned) and keeps away
+-- from bases, smarts with people, any smart centre (rough guard for roads), online traders and stalkers, the actor,
+-- other zones and the anomalies of the base. A zone is a physical zone of the library gwd_zones (a server object
+-- zone_mine_* ... with a sphere); the engine does all the damage and effects.
+--
+-- Decisions (plans/addons_gwd_wave/spec.md, section 0.4 / the section 03): no engine changes (the shape of a zone is
+-- set by the Lua workaround stpk_utils.set_anom_zone_data inside gwd_zones); when the addon is switched off the zones are
+-- NOT removed by themselves - the console command gwd_dynamic_anomalies_purge removes them (gwd_zones_purge does too).
+--
+-- Map marks (option, off by default) use only the base spot type "treasure" and are NOT saved (level.map_add_object_spot,
+-- not _ser): no own spot types, so a save loads fine without the addon. They are put again after a load.
+--
+-- Save: addons.state keeps the queue of the wave in progress and the time of the last wave (CTime as a table); the
+-- registry of the zones is in gwd_zones.
+-- Logs: utils.debug, lines start with [addon:gwd_dynamic_anomalies].
+
+local ADDON_ID = "gwd_dynamic_anomalies"
+
+-- Options tab: caption is the string ui_mm_<id of the tab> (st_gwd_dynamic_anomalies.xml); values live in axr_options.ltx
+local OPT_TAB = ADDON_ID
+local OPT_TAB_ORDER = 991
+
+local INI_PATH = "gwd_dynamic_anomalies_types.ltx"
+local NOTIFY_TYPE = "gwd_dynamic_anomalies_moved"
+local NOTIFY_DURATION_MS = 8000
+local CMD_PURGE = "gwd_dynamic_anomalies_purge"
+local CMD_SPAWN = "gwd_dynamic_anomalies_spawn"
+-- The base spot type used for the marks (own spot types with _ser are forbidden: R_ASSERT without the addon)
+local SPOT_TYPE = "treasure"
+local SPOT_HINT = "st_gwd_da_spot_hint"
+local SECONDS_IN_HOUR = 3600
+local SECONDS_IN_DAY = 86400
+
+-- Real ms between the checks that put the next zone of the queue
+local SPAWN_PERIOD_MS = 1500
+-- Max zones the test command can queue at once
+local CMD_SPAWN_MAX = 30
+
+-- Defaults, borders and ids of the options (id of the option = <addon id>_<name>)
+local OPT = {
+  enabled = {default = true},
+  per_surge_count = {default = 3, min = 1, max = 10},
+  max_per_level = {default = 12, min = 1, max = 30},
+  lifetime_days = {default = 2, min = 1, max = 10},
+  min_dist_actor = {default = 60, min = 20, max = 200},
+  -- the size of the anomalies in % of the radius from the config
+  radius_scale = {default = 100, min = 50, max = 200},
+  -- the share (%) of the own anomalies of the level removed when a new wave starts
+  replace_percent = {default = 50, min = 0, max = 100},
+  mark_on_map = {default = false},
+  only_after_surge = {default = true},
+  -- the period of the waves when the option "only after a surge" is off
+  interval_hours = {default = 12, min = 4, max = 72},
+  warn = {default = true}
+}
+
+local st -- addons.state object
+local zones_api -- the proxy of the export of gwd_zones
+local cfg_cache -- parsed gwd_dynamic_anomalies_types.ltx
+local marks_state -- the last value of the option "mark on map" applied to the world (nil - not applied yet)
+local subscribed = false
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] " .. fmt, ...)
+end
+
+-- Output of the console commands
+local function out(fmt, ...)
+  printf("[" .. ADDON_ID .. "] " .. fmt, ...)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Options, save, config
+------------------------------------------------------------------------------------------------------------------------
+
+local function opt(name)
+  local def = OPT[name]
+  local v = addons.options.get(OPT_TAB .. ":" .. ADDON_ID .. "_" .. name)
+  if v == nil then
+    return def.default
+  end
+  return v
+end
+
+local function data()
+  return st and st:data() or nil
+end
+
+-- The library is a hard dependency (addon.ltx depends), the import is repeated in case it was not ready in on_load
+local function zones()
+  if zones_api == nil then
+    zones_api = addons.import("gwd_zones")
+  end
+  return zones_api
+end
+
+local function split_list(s)
+  local res = {}
+  for item in string.gmatch(s or "", "[^,%s]+") do
+    res[#res + 1] = item
+  end
+  return res
+end
+
+local function ini_number(ini, sect, key, def)
+  if ini:line_exist(sect, key) then
+    return tonumber(ini:r_string_ex(sect, key)) or def
+  end
+  return def
+end
+
+-- Reads gwd_dynamic_anomalies_types.ltx once: white list of levels, rules of the points, types of zones with weights
+local function config()
+  if cfg_cache then
+    return cfg_cache
+  end
+  local ini = ini_file(INI_PATH)
+  local c = {levels = {}, exclude = {}, types = {}}
+  for _, name in ipairs(split_list(ini:line_exist("settings", "levels") and ini:r_string_ex("settings", "levels"))) do
+    c.levels[name] = true
+  end
+  for _, name in ipairs(split_list(ini:line_exist("settings", "exclude_smarts") and ini:r_string_ex("settings", "exclude_smarts"))) do
+    c.exclude[name] = true
+  end
+  c.dist_min = ini_number(ini, "settings", "anchor_dist_min", 25)
+  c.dist_max = math.max(c.dist_min, ini_number(ini, "settings", "anchor_dist_max", 80))
+  c.safe_radius = ini_number(ini, "settings", "safe_radius", 90)
+  c.smart_clear = ini_number(ini, "settings", "smart_clear", 20)
+  c.zone_gap = ini_number(ini, "settings", "zone_gap", 15)
+  c.npc_gap = ini_number(ini, "settings", "npc_gap", 25)
+  c.static_gap = ini_number(ini, "settings", "static_gap", 10)
+  c.attempts = math.floor(ini_number(ini, "settings", "attempts", 40))
+
+  local sys = system_ini()
+  if ini:section_exist("types") then
+    for i = 0, ini:line_count("types") - 1 do
+      local _, section, value = ini:r_line("types", i, "", "")
+      local v = split_list(value)
+      if sys:section_exist(section) and #v >= 3 then
+        -- radius_min, radius_max, weight
+        c.types[#c.types + 1] = {
+          section = section, rmin = tonumber(v[1]) or 3, rmax = tonumber(v[2]) or 5, w = tonumber(v[3]) or 0
+        }
+      else
+        log("%s: type '%s' skipped (no such section or too few values)", INI_PATH, tostring(section))
+      end
+    end
+  end
+  cfg_cache = c
+  return c
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Map marks (base spot type only, not saved)
+------------------------------------------------------------------------------------------------------------------------
+
+local function mark_zone(id, want)
+  local has = level.map_has_object_spot(id, SPOT_TYPE) ~= 0
+  if want and not has then
+    level.map_add_object_spot(id, SPOT_TYPE, SPOT_HINT)
+  elseif not want and has then
+    level.map_remove_object_spot(id, SPOT_TYPE)
+  end
+end
+
+-- Puts or takes the marks of all own zones of the current level
+local function sync_marks(want)
+  local z = zones()
+  if not (z and db.actor) then
+    return
+  end
+  for _, rec in ipairs(z.list(ADDON_ID, level.name())) do
+    mark_zone(rec.id, want)
+  end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Choosing a point
+------------------------------------------------------------------------------------------------------------------------
+
+local function pick_type(cfg)
+  local total = 0
+  for _, t in ipairs(cfg.types) do
+    total = total + math.max(t.w, 0)
+  end
+  if total <= 0 then
+    return nil
+  end
+  local roll = math.random() * total
+  for _, t in ipairs(cfg.types) do
+    if t.w > 0 then
+      roll = roll - t.w
+      if roll <= 0 then
+        return t
+      end
+    end
+  end
+  return cfg.types[#cfg.types]
+end
+
+-- Are stalkers assigned to the smart (a smart "with people": a camp, a post, a base)
+local function smart_has_people(smart)
+  if smart.npc_info == nil then
+    return false
+  end
+  for _, info in pairs(smart.npc_info) do
+    if info.stype == 0 then
+      return true
+    end
+  end
+  return false
+end
+
+-- Context of the current level: anchors (smarts free of people), points to keep away from (bases, smarts with people,
+-- listed smarts, online traders), all smart centres, online stalkers and the anomalies of the base that are online
+local function collect_context(cfg)
+  local ctx = {anchors = {}, avoid = {}, smarts = {}, npcs = {}, statics = {}}
+  local board = sim_board.get_sim_board()
+  local level_id = utils.game_vertex_level_id(db.actor:game_vertex_id())
+  for _, rec in pairs(board.smarts) do
+    local smart = rec.smrt
+    if smart and utils.game_vertex_level_id(smart.m_game_vertex_id) == level_id then
+      local pos = smart.position
+      ctx.smarts[#ctx.smarts + 1] = pos
+      local is_base = smart.props ~= nil and smart.props.base ~= nil and smart.props.base > 0
+      if is_base or cfg.exclude[smart:name()] or smart_has_people(smart) then
+        ctx.avoid[#ctx.avoid + 1] = pos
+      else
+        ctx.anchors[#ctx.anchors + 1] = smart
+      end
+    end
+  end
+  for _, s in pairs(db.storage) do
+    local obj = s.object
+    if obj then
+      if IsTrader(obj) then
+        -- a trader may stand outside of a smart marked as a base
+        ctx.avoid[#ctx.avoid + 1] = obj:position()
+      elseif IsStalker(obj) and obj:alive() then
+        ctx.npcs[#ctx.npcs + 1] = obj:position()
+      end
+    end
+  end
+  for _, zone in pairs(db.zone_by_name) do
+    ctx.statics[#ctx.statics + 1] = zone:position()
+  end
+  return ctx
+end
+
+local function far_enough(p, others, dist)
+  local d2 = dist * dist
+  for _, q in ipairs(others) do
+    if p:distance_to_sqr(q) < d2 then
+      return false
+    end
+  end
+  return true
+end
+
+-- A point near a free smart that keeps away from the actor, people, any smart and the existing zones
+local function find_point(cfg, ctx, radius, level_name)
+  if #ctx.anchors == 0 then
+    return nil
+  end
+  local existing = zones().list(nil, level_name)
+  local actor_pos = db.actor:position()
+  local min_actor = opt("min_dist_actor") + radius
+  for _ = 1, cfg.attempts do
+    local smart = ctx.anchors[math.random(#ctx.anchors)]
+    local ang = math.random() * 2 * math.pi
+    local dist = cfg.dist_min + math.random() * (cfg.dist_max - cfg.dist_min)
+    local p = vector():set(smart.position.x + math.cos(ang) * dist, smart.position.y, smart.position.z + math.sin(ang) * dist)
+    local lvid = level.vertex_id(p)
+    if lvid < MAX_U32_TYPE_SIZE then
+      -- the point on the walkable surface (the height of the smart may differ from the ground here)
+      p = level.vertex_position(lvid)
+      local ok = actor_pos:distance_to(p) >= min_actor
+      ok = ok and far_enough(p, ctx.avoid, cfg.safe_radius + radius)
+      ok = ok and far_enough(p, ctx.smarts, cfg.smart_clear + radius)
+      ok = ok and far_enough(p, ctx.npcs, cfg.npc_gap + radius)
+      ok = ok and far_enough(p, ctx.statics, cfg.static_gap + radius)
+      if ok then
+        for _, z in ipairs(existing) do
+          local zp = vector():set(z.x, z.y, z.z)
+          if p:distance_to(zp) < cfg.zone_gap + radius + z.radius then
+            ok = false
+            break
+          end
+        end
+      end
+      if ok then
+        return p, lvid, smart.m_game_vertex_id
+      end
+    end
+  end
+  return nil
+end
+
+-- Makes one zone; true if it was made
+local function spawn_one(level_name)
+  local cfg = config()
+  local ztype = pick_type(cfg)
+  if not ztype then
+    log("no zone types in %s", INI_PATH)
+    return false
+  end
+  local radius = (ztype.rmin + math.random() * math.max(0, ztype.rmax - ztype.rmin)) * opt("radius_scale") / 100
+  local ctx = collect_context(cfg)
+  local p, lvid, gvid = find_point(cfg, ctx, radius, level_name)
+  if not p then
+    log("no free point for a zone of r=%.1f (%d anchor(s))", radius, #ctx.anchors)
+    return false
+  end
+  local id, why = zones().create(ADDON_ID, ztype.section, p, radius, {
+    ttl = opt("lifetime_days") * SECONDS_IN_DAY, lvid = lvid, gvid = gvid
+  })
+  if not id then
+    log("zone not made: %s", tostring(why))
+    return false
+  end
+  if opt("mark_on_map") then
+    mark_zone(id, true)
+  end
+  return true
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Waves
+------------------------------------------------------------------------------------------------------------------------
+
+-- Removes a share of the own zones of the level (random ones): the "movement" of the anomalies
+local function remove_share(level_name, percent)
+  local z = zones()
+  if not z or percent <= 0 then
+    return 0
+  end
+  local list = z.list(ADDON_ID, level_name)
+  -- Fisher-Yates shuffle
+  for i = #list, 2, -1 do
+    local j = math.random(i)
+    list[i], list[j] = list[j], list[i]
+  end
+  local n = math.floor(#list * percent / 100 + 0.5)
+  for i = 1, n do
+    z.remove(list[i].id)
+  end
+  return n
+end
+
+local function queue_wave(count, relocate)
+  local d = data()
+  if not d then
+    return
+  end
+  local lvl = level.name()
+  if relocate then
+    log("wave: %d old zone(s) removed on %s", remove_share(lvl, opt("replace_percent")), lvl)
+  end
+  d.pending = {level = lvl, left = count, notified = false}
+  d.last_wave = utils.CTime_to_table(game.get_game_time())
+  log("wave queued: %d zone(s) on %s", count, lvl)
+end
+
+local function on_surge_end(kind, skipped)
+  if kind ~= "surge" or skipped or not opt("enabled") or not db.actor or not zones() then
+    return
+  end
+  if not config().levels[level.name()] then
+    log("surge ended on %s: not in the white list", level.name())
+    return
+  end
+  queue_wave(opt("per_surge_count"), true)
+end
+
+-- The mode "every N game hours" (the option "only after a surge" is off): starts a wave when the time is out
+local function check_timed_wave(d)
+  if opt("only_after_surge") or d.pending or not config().levels[level.name()] then
+    return
+  end
+  local now = game.get_game_time()
+  if d.last_wave == nil then
+    d.last_wave = utils.CTime_to_table(now)
+    return
+  end
+  if now:diffSec(utils.CTime_from_table(d.last_wave)) >= opt("interval_hours") * SECONDS_IN_HOUR then
+    queue_wave(opt("per_surge_count"), true)
+  end
+end
+
+-- Puts the next zone of the queue; one zone per check
+local function on_update_slow()
+  local d = data()
+  if not (d and db.actor) then
+    return
+  end
+  local z = zones()
+  if not (z and opt("enabled")) then
+    d.pending = nil
+    return
+  end
+  -- the option "mark on map" was switched: put or take all the marks
+  local want = opt("mark_on_map") == true
+  if marks_state ~= want then
+    marks_state = want
+    sync_marks(want)
+  end
+
+  local p = d.pending
+  if not p then
+    check_timed_wave(d)
+    return
+  end
+  if p.level ~= level.name() then
+    -- the wave is only for the level it was queued on
+    log("wave dropped (level %s -> %s)", tostring(p.level), level.name())
+    d.pending = nil
+    return
+  end
+  if p.left <= 0 or z.count(ADDON_ID, p.level) >= opt("max_per_level") then
+    d.pending = nil
+    return
+  end
+  -- every try counts, so a level with no free point does not keep the queue forever
+  p.left = p.left - 1
+  if spawn_one(p.level) and not p.notified then
+    p.notified = true
+    if opt("warn") then
+      addons.notify(NOTIFY_TYPE, {text = "st_gwd_da_news_moved"})
+    end
+  end
+  if p.left <= 0 then
+    d.pending = nil
+  end
+end
+
+-- A loaded game or a new level: the marks are not saved, so they are put again
+local function on_first_update()
+  marks_state = nil
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Console commands
+------------------------------------------------------------------------------------------------------------------------
+
+-- Removes all anomalies of this addon (also the queue). Zones are not removed on their own when the addon is switched off
+local function cmd_purge()
+  local z = zones()
+  if not (z and db.actor) then
+    out("no game")
+    return
+  end
+  local d = data()
+  if d then
+    d.pending = nil
+  end
+  out("removed: %d", z.purge(ADDON_ID))
+end
+
+-- Test command: queues N zones on the current level (the white list is not checked, no old zones are removed)
+local function cmd_spawn(args)
+  if not (db.actor and zones()) then
+    out("no game")
+    return
+  end
+  local n = tonumber(args and args:match("^%s*(%d+)")) or 1
+  n = math.min(math.max(n, 1), CMD_SPAWN_MAX)
+  queue_wave(n, false)
+  out("queued: %d", n)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Registration
+------------------------------------------------------------------------------------------------------------------------
+
+-- on_load runs in every Lua state (main menu included): only registrations here, no game yet
+function on_load(ctx)
+  log("on_load: version %s", ctx.version)
+
+  st = addons.state(ctx.id, {
+    version = 1,
+    default = function()
+      return {pending = nil, last_wave = nil}
+    end
+  })
+  zones_api = addons.import("gwd_zones")
+
+  addons.options.register_tab({id = OPT_TAB, order = OPT_TAB_ORDER})
+  local id = function(name)
+    return ADDON_ID .. "_" .. name
+  end
+  local checks = {"enabled", "only_after_surge", "mark_on_map", "warn"}
+  local tracks = {
+    "per_surge_count", "max_per_level", "lifetime_days", "min_dist_actor", "radius_scale", "replace_percent",
+    "interval_hours"
+  }
+  for _, name in ipairs(checks) do
+    addons.options.register(OPT_TAB, {id = id(name), typ = "check", default = OPT[name].default})
+  end
+  for _, name in ipairs(tracks) do
+    addons.options.register(OPT_TAB, {
+      id = id(name), typ = "track", default = OPT[name].default, min = OPT[name].min, max = OPT[name].max
+    })
+  end
+
+  addons.register_notification({
+    id = NOTIFY_TYPE, title = "st_gwd_da_notify_title", accent = "warning", duration = NOTIFY_DURATION_MS
+  })
+  addons.register_command(CMD_PURGE, cmd_purge, "st_gwd_da_cmd_purge_help")
+  addons.register_command(CMD_SPAWN, cmd_spawn, "st_gwd_da_cmd_spawn_help")
+end
+
+-- The engine calls it at the start or the load of a game
+function on_game_start()
+  marks_state = nil
+  RegisterScriptCallback("surge_on_end", on_surge_end)
+  RegisterScriptCallback("actor_on_first_update", on_first_update)
+  RegisterScriptCallback("actor_on_update_slow", on_update_slow, SPAWN_PERIOD_MS)
+  subscribed = true
+end
+
+-- End of the Lua state or addon_reload: take back the subscriptions, the marks and the commands. The zones stay in the
+-- world on purpose (they go by their time or by the console command)
+function on_unload(ctx)
+  if subscribed then
+    UnregisterScriptCallback("surge_on_end", on_surge_end)
+    UnregisterScriptCallback("actor_on_first_update", on_first_update)
+    UnregisterScriptCallback("actor_on_update_slow", on_update_slow)
+    subscribed = false
+  end
+  -- the marks are runtime only, but they are taken back while the level still exists
+  if marks_state and db.actor then
+    sync_marks(false)
+  end
+  marks_state = nil
+  addons.unregister_command(CMD_PURGE)
+  addons.unregister_command(CMD_SPAWN)
+  zones_api = nil
+  cfg_cache = nil
+end

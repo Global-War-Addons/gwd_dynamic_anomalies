@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Strings of the gwd_dynamic_anomalies addon (English). The same ids must be in text\rus\.
+  Option labels - ui_mm_<option id>, hints - ui_mm_<option id>_hint, the tab caption - ui_mm_gwd_dynamic_anomalies.
+-->
+<string_table>
+    <!-- Options tab -->
+    <string id="ui_mm_gwd_dynamic_anomalies">
+        <text>Dynamic Anomalies</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_enabled">
+        <text>Dynamic anomalies</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_enabled_hint">
+        <text>After a surge (or every N hours) some of the addon's anomalies vanish and new ones appear near smarts without people. Switching the addon off does not remove the anomalies already made: they go by their time or by the console command gwd_dynamic_anomalies_purge.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_only_after_surge">
+        <text>Change anomalies only after a surge</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_only_after_surge_hint">
+        <text>On: new anomalies appear only after a surge. Off: also every N game hours.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_interval_hours">
+        <text>Change period without a surge, game hours</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_interval_hours_hint">
+        <text>How often the anomalies change when the change is not tied to a surge.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_per_surge_count">
+        <text>New anomalies per change</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_per_surge_count_hint">
+        <text>How many new anomalies try to appear per surge (or per period).</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_max_per_level">
+        <text>Max anomalies of the addon per level</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_max_per_level_hint">
+        <text>New anomalies do not appear while the level already has this many anomalies of this addon.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_lifetime_days">
+        <text>Anomaly life time, game days</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_lifetime_days_hint">
+        <text>After this many game days an anomaly vanishes, unless a change removed it earlier.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_replace_percent">
+        <text>Remove old ones per change, %</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_replace_percent_hint">
+        <text>The share of the addon's anomalies on the level that vanish at the start of every change: this is how they "move".</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_min_dist_actor">
+        <text>Not closer to the player, m</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_min_dist_actor_hint">
+        <text>An anomaly does not appear closer than this distance to the player (plus the anomaly radius).</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_radius_scale">
+        <text>Anomaly size, %</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_radius_scale_hint">
+        <text>The scale of the anomaly radius against the values of gwd_dynamic_anomalies_types.ltx.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_mark_on_map">
+        <text>Anomaly marks on the PDA map</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_mark_on_map_hint">
+        <text>Show a map mark at every anomaly of the addon. Off by default: find them with a detector.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_warn">
+        <text>Notification about the change</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_warn_hint">
+        <text>After a change show a notification that the situation in the Zone has changed.</text>
+    </string>
+    <!-- Notification, map mark and console -->
+    <string id="st_gwd_da_notify_title">
+        <text>Anomalies</text>
+    </string>
+    <string id="st_gwd_da_news_moved">
+        <text>The Zone has changed: the anomalies have shifted. Be careful on the usual paths.</text>
+    </string>
+    <string id="st_gwd_da_spot_hint">
+        <text>Anomaly</text>
+    </string>
+    <string id="st_gwd_da_cmd_purge_help">
+        <text>Remove all anomalies of the gwd_dynamic_anomalies addon.</text>
+    </string>
+    <string id="st_gwd_da_cmd_spawn_help">
+        <text>Test: queue N anomalies on the current level (gwd_dynamic_anomalies_spawn [N]).</text>
+    </string>
+</string_table>

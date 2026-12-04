@@ -1,0 +1,55 @@
+; Настройки аддона gwd_dynamic_anomalies: белый список уровней, правила выбора точек, типы аномалий.
+; Строки "секция = ..." игроку не показываются (текст - в text\rus, text\eng).
+
+[settings]
+; Уровни, где аддон ставит аномалии (открытые уровни). Имена - как level.name().
+; Не входят: подземелья (l03u_*, l04u_*, l08u_*, l10u_*, l12u_*, l13u_*, labx8, jupiter_underground), l06_rostok, l11_*, l12_*, l13_generators и служебные.
+levels = l01_escape, l02_garbage, l03_agroprom, l04_darkvalley, l05_bar, l07_military, l08_yantar, l09_deadcity, l10_limansk, l10_radar, l10_red_forest, k00_marsh, k01_darkscape, k02_trucks_cemetery, y04_pole, zaton, jupiter, pripyat
+
+; Имена смартов, возле которых аномалий быть не должно. Базы (props.base > 0) и смарты, в которых сейчас числятся
+; люди (сталкеры), определяются сами и всегда исключаются.
+exclude_smarts =
+
+; Аномалия ставится в кольце вокруг смарта-якоря (смарт без людей и не база): расстояние от центра смарта, м
+anchor_dist_min = 25
+anchor_dist_max = 80
+; Минимальный отступ (плюс радиус) от баз, смартов с людьми, смартов из exclude_smarts и онлайн-торговцев, м
+safe_radius = 90
+; Минимальный отступ (плюс радиус) от центра ЛЮБОГО смарта (грубая защита от дорог и троп к смартам), м
+smart_clear = 20
+; Минимальный зазор между аномалиями аддона и чужими зонами (плюс радиусы), м
+zone_gap = 15
+; Минимальный отступ (плюс радиус) от онлайн-сталкеров, м
+npc_gap = 25
+; Минимальный зазор от уже существующих онлайн-аномалий базы (плюс радиусы), м
+static_gap = 10
+; Сколько точек пробовать на одну аномалию
+attempts = 40
+
+[types]
+; секция = радиус_мин, радиус_макс, вес
+; Секции - configs\zones\*.ltx; класс должен поддерживаться stpk_utils.set_anom_zone_data (ZS_MBALD, ZS_MINCE, ZS_GALAN,
+; ZS_BFUZZ ...), иначе gwd_zones их не создаст. Секции с артефактами не берём: артефактами ведают базовые механики.
+; Электро
+zone_mine_electric_weak = 3, 5, 10
+zone_mine_electric_average = 3, 5, 8
+zone_mine_electric_strong = 3, 6, 4
+; Термо
+zone_mine_thermal_weak = 3, 5, 10
+zone_mine_thermal_average = 3, 5, 8
+zone_mine_thermal_strong = 3, 6, 4
+; Химические
+zone_mine_acidic_weak = 3, 5, 10
+zone_mine_acidic_average = 3, 5, 8
+zone_mine_acidic_strong = 3, 6, 4
+; Гравитационные (слабая - класс ZS_MBALD, средняя - ZS_GALAN, сильная - «мясорубка» ZS_MINCE)
+zone_mine_gravitational_weak = 3, 5, 8
+zone_mine_gravitational_average = 3, 5, 6
+zone_mine_gravitational_strong = 3, 5, 3
+; Жгучий пух
+zone_burning_fuzz_weak = 4, 8, 8
+zone_burning_fuzz_average = 4, 8, 5
+zone_burning_fuzz_strong = 4, 8, 3
+; Комариная плешь (варианты без артефактов)
+zone_mosquito_bald_weak_noart = 4, 8, 8
+zone_mosquito_bald_strong_noart = 4, 7, 3

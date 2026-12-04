@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Строки аддона gwd_dynamic_anomalies (русский). Те же id должны быть в text\eng\: отката на другой язык нет.
+  Подписи опций - ui_mm_<id опции>, подсказки - ui_mm_<id опции>_hint, подпись вкладки - ui_mm_gwd_dynamic_anomalies.
+-->
+<string_table>
+    <!-- Options tab -->
+    <string id="ui_mm_gwd_dynamic_anomalies">
+        <text>Динамические аномалии</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_enabled">
+        <text>Динамические аномалии</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_enabled_hint">
+        <text>После выброса (или раз в N часов) часть аномалий аддона пропадает, а возле смартов без людей появляются новые. Выключение аддона уже созданные аномалии не убирает: они пропадут по сроку или командой консоли gwd_dynamic_anomalies_purge.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_only_after_surge">
+        <text>Менять аномалии только после выброса</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_only_after_surge_hint">
+        <text>Включено: новые аномалии появляются только после выброса. Выключено: ещё и каждые N игровых часов.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_interval_hours">
+        <text>Период смены без выброса, игровых часов</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_interval_hours_hint">
+        <text>Как часто меняются аномалии, если смена не привязана к выбросу.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_per_surge_count">
+        <text>Новых аномалий за смену</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_per_surge_count_hint">
+        <text>Сколько новых аномалий пытается появиться за один выброс (или за один период).</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_max_per_level">
+        <text>Максимум аномалий аддона на уровне</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_max_per_level_hint">
+        <text>Новые аномалии не появляются, пока на уровне уже столько аномалий этого аддона.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_lifetime_days">
+        <text>Срок жизни аномалий, игровых суток</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_lifetime_days_hint">
+        <text>Через столько игровых суток аномалия пропадает, если её не убрала смена раньше.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_replace_percent">
+        <text>Убирать старых при смене, %</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_replace_percent_hint">
+        <text>Какая часть аномалий аддона на уровне пропадает в начале каждой смены: так они «переезжают».</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_min_dist_actor">
+        <text>Не ближе к игроку, м</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_min_dist_actor_hint">
+        <text>Аномалия не появляется ближе этого расстояния от игрока (плюс радиус аномалии).</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_radius_scale">
+        <text>Размер аномалий, %</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_radius_scale_hint">
+        <text>Масштаб радиуса аномалий относительно значений из gwd_dynamic_anomalies_types.ltx.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_mark_on_map">
+        <text>Метки аномалий на карте ПДА</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_mark_on_map_hint">
+        <text>Показывать на карте метку у каждой аномалии аддона. По умолчанию выключено: аномалии ищут детектором.</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_warn">
+        <text>Уведомление о смене аномалий</text>
+    </string>
+    <string id="ui_mm_gwd_dynamic_anomalies_warn_hint">
+        <text>После смены показывать уведомление, что обстановка в Зоне изменилась.</text>
+    </string>
+    <!-- Notification, map mark and console -->
+    <string id="st_gwd_da_notify_title">
+        <text>Аномалии</text>
+    </string>
+    <string id="st_gwd_da_news_moved">
+        <text>Зона изменилась: аномалии сместились. Будьте осторожны на привычных тропах.</text>
+    </string>
+    <string id="st_gwd_da_spot_hint">
+        <text>Аномалия</text>
+    </string>
+    <string id="st_gwd_da_cmd_purge_help">
+        <text>Снести все аномалии аддона gwd_dynamic_anomalies.</text>
+    </string>
+    <string id="st_gwd_da_cmd_spawn_help">
+        <text>Проверка: поставить в очередь N аномалий на текущем уровне (gwd_dynamic_anomalies_spawn [N]).</text>
+    </string>
+</string_table>
